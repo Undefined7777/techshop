@@ -2,6 +2,7 @@ const env = require('../config/env');
 const Order = require('../models/Order');
 const AppError = require('../utils/AppError');
 const stripeService = require('../services/stripeService');
+const { convertMinor, isValidChargeAmount } = require('../utils/currency');
 const { findCart } = require('../services/cartService');
 
 /**
@@ -58,6 +59,12 @@ async function createPaymentIntent(req, res) {
 
   const { items, totalAmount } = await buildOrderLines(cart);
 
+  // Montant réellement débité par Stripe (TND → EUR, Stripe n'acceptant pas le TND).
+  const chargeAmount = convertMinor(totalAmount, env.currency, env.chargeCurrency, env.chargeExchangeRate);
+  if (!isValidChargeAmount(chargeAmount, env.chargeCurrency)) {
+    throw AppError.badRequest('Montant de commande trop faible pour un paiement par carte');
+  }
+
   const orderFields = {
     user: req.user ? req.user._id : null,
     cart: cart._id,
@@ -67,24 +74,32 @@ async function createPaymentIntent(req, res) {
     items,
     totalAmount,
     currency: env.currency,
+    chargeAmount,
+    chargeCurrency: env.chargeCurrency,
+    exchangeRate: env.chargeExchangeRate,
   };
+
+  const responseBody = (order, paymentIntent) => ({
+    orderId: order.id,
+    clientSecret: paymentIntent.client_secret,
+    amount: totalAmount,
+    currency: env.currency,
+    chargeAmount,
+    chargeCurrency: env.chargeCurrency,
+    exchangeRate: env.chargeExchangeRate,
+  });
 
   const pendingOrder = await Order.findOne({ cart: cart._id, status: 'pending' }).sort({ createdAt: -1 });
 
   if (pendingOrder && pendingOrder.stripePaymentIntentId) {
     try {
       const paymentIntent = await stripeService.updatePaymentIntent(pendingOrder.stripePaymentIntentId, {
-        amount: totalAmount,
+        amount: chargeAmount,
         receipt_email: email,
       });
       pendingOrder.set(orderFields);
       await pendingOrder.save();
-      return res.json({
-        orderId: pendingOrder.id,
-        clientSecret: paymentIntent.client_secret,
-        amount: totalAmount,
-        currency: env.currency,
-      });
+      return res.json(responseBody(pendingOrder, paymentIntent));
     } catch (err) {
       if (err instanceof AppError) throw err;
       // PaymentIntent non modifiable (ex. déjà en cours de traitement) :
@@ -99,10 +114,15 @@ async function createPaymentIntent(req, res) {
   let paymentIntent;
   try {
     paymentIntent = await stripeService.createPaymentIntent({
-      amount: totalAmount,
-      currency: env.currency,
+      amount: chargeAmount,
+      currency: env.chargeCurrency,
       receiptEmail: email,
-      metadata: { orderId: order.id, cartId: String(cart._id) },
+      metadata: {
+        orderId: order.id,
+        cartId: String(cart._id),
+        displayTotal: `${totalAmount} ${env.currency}`,
+        exchangeRate: String(env.chargeExchangeRate),
+      },
     });
   } catch (err) {
     await order.deleteOne();
@@ -112,12 +132,7 @@ async function createPaymentIntent(req, res) {
   order.stripePaymentIntentId = paymentIntent.id;
   await order.save();
 
-  return res.status(201).json({
-    orderId: order.id,
-    clientSecret: paymentIntent.client_secret,
-    amount: totalAmount,
-    currency: env.currency,
-  });
+  return res.status(201).json(responseBody(order, paymentIntent));
 }
 
 module.exports = { createPaymentIntent, buildOrderLines };

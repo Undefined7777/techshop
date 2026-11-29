@@ -19,6 +19,13 @@ describe('règles de devise', () => {
     expect(currency.isValidUnitAmount(-10, 'tnd')).toBe(false);
   });
 
+  it('convertit les dinars en euros au taux fixé', () => {
+    expect(currency.convertMinor(1728000, 'tnd', 'eur', 3.4)).toBe(50824); // 1 728 DT → 508,24 €
+    expect(currency.convertMinor(259980, 'tnd', 'eur', 3.4)).toBe(7646);
+    expect(currency.convertMinor(5000, 'eur', 'eur', 1)).toBe(5000);
+    expect(currency.convertMinor(10000, 'eur', 'tnd', 1 / 3.4) % 10).toBe(0);
+  });
+
   it('applique le minimum de paiement Stripe', () => {
     expect(currency.isValidChargeAmount(1990, 'tnd')).toBe(false);
     expect(currency.isValidChargeAmount(2000, 'tnd')).toBe(true);

@@ -72,6 +72,12 @@ describe('<ConfirmationPage />', () => {
     expect(screen.getByText(/plus de temps que prévu/i)).toBeInTheDocument();
   });
 
+  it('indique le montant débité en euros', async () => {
+    mockedOrders.get.mockResolvedValue(makeOrder({ chargeAmount: 7588, chargeCurrency: 'eur', exchangeRate: 3.4 }));
+    renderPage();
+    expect(await screen.findByTestId('charged-amount')).toHaveTextContent(/75,88\s€/);
+  });
+
   it('propose de revenir au panier en cas d’échec', async () => {
     mockedOrders.get.mockResolvedValue(makeOrder({ status: 'failed' }));
     renderPage();

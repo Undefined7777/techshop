@@ -36,6 +36,28 @@ describe('<PaymentForm />', () => {
     expect(screen.getByRole('button', { name: /payer 258\sDT/i })).toBeEnabled();
   });
 
+  it('annonce le montant converti quand Stripe débite dans une autre devise', () => {
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <PaymentForm
+          orderId="order-1"
+          amount={1728000}
+          currency="tnd"
+          chargeAmount={50824}
+          chargeCurrency="eur"
+          exchangeRate={3.4}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: /payer 1\s728\sDT \(≈ 508,24\s€\)/i })).toBeInTheDocument();
+    expect(screen.getByTestId('charge-notice')).toHaveTextContent(/508,24\s€.*1 EUR = 3,4 DT/);
+  });
+
+  it('n’affiche pas de conversion quand la devise est la même', () => {
+    renderForm();
+    expect(screen.queryByTestId('charge-notice')).not.toBeInTheDocument();
+  });
+
   it('désactive le bouton tant que Stripe n’est pas chargé', () => {
     mockStripe = null;
     renderForm();

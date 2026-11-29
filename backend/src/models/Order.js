@@ -46,6 +46,10 @@ const orderSchema = new mongoose.Schema(
     },
     totalAmount: { type: Number, required: true, min: 0 }, // unité mineure (millimes)
     currency: { type: String, required: true, default: () => env.currency },
+    // Montant réellement débité par Stripe (ex. en EUR quand les prix sont en TND).
+    chargeAmount: { type: Number, min: 0 },
+    chargeCurrency: { type: String },
+    exchangeRate: { type: Number, min: 0 },
     status: { type: String, enum: ORDER_STATUSES, default: 'pending', index: true },
     stripePaymentIntentId: { type: String, unique: true, sparse: true },
     paidAt: { type: Date },

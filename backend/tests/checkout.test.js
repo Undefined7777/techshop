@@ -32,19 +32,28 @@ describe('POST /api/checkout/payment-intent', () => {
       .send({ ...checkoutPayload, amount: 1 })
       .expect(201);
 
-    expect(res.body).toMatchObject({ clientSecret: 'pi_test_123_secret_abc', amount: 259980, currency: 'tnd' });
+    // Affiché en TND (259,980 DT), débité en EUR : 259,98 / 3,4 = 76,46 €.
+    expect(res.body).toMatchObject({
+      clientSecret: 'pi_test_123_secret_abc',
+      amount: 259980,
+      currency: 'tnd',
+      chargeAmount: 7646,
+      chargeCurrency: 'eur',
+      exchangeRate: 3.4,
+    });
     expect(createSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        amount: 259980,
-        currency: 'tnd',
+        amount: 7646,
+        currency: 'eur',
         receiptEmail: 'client@example.com',
-        metadata: expect.objectContaining({ orderId: res.body.orderId }),
+        metadata: expect.objectContaining({ orderId: res.body.orderId, displayTotal: '259980 tnd' }),
       }),
     );
 
     const order = await Order.findById(res.body.orderId);
     expect(order.status).toBe('pending');
     expect(order.stripePaymentIntentId).toBe('pi_test_123');
+    expect(order).toMatchObject({ totalAmount: 259980, currency: 'tnd', chargeAmount: 7646, chargeCurrency: 'eur' });
     expect(order.items[0]).toMatchObject({ name: 'Clavier', unitPrice: 129990, quantity: 2 });
     expect(order.shippingAddress.country).toBe('TN');
   });
@@ -71,7 +80,7 @@ describe('POST /api/checkout/payment-intent', () => {
     const updateSpy = jest
       .spyOn(stripeService, 'updatePaymentIntent')
       .mockResolvedValue({ id: 'pi_test_123', client_secret: 'pi_test_123_secret_abc' });
-    const product = await createProduct({ price: 1000 });
+    const product = await createProduct({ price: 10000 });
     const token = await guestCartWith(product, 1);
 
     const first = await request(app).post('/api/checkout/payment-intent').set('X-Cart-Token', token).send(checkoutPayload);
@@ -83,10 +92,39 @@ describe('POST /api/checkout/payment-intent', () => {
       .expect(200);
 
     expect(second.body.orderId).toBe(first.body.orderId);
-    expect(second.body.amount).toBe(3000);
-    expect(updateSpy).toHaveBeenCalledWith('pi_test_123', expect.objectContaining({ amount: 3000 }));
+    expect(second.body.amount).toBe(30000);
+    // 30 DT / 3,4 = 8,82 €
+    expect(updateSpy).toHaveBeenCalledWith('pi_test_123', expect.objectContaining({ amount: 882 }));
     expect(createSpy).toHaveBeenCalledTimes(1);
     expect(await Order.countDocuments()).toBe(1);
+  });
+
+  it('refuse une commande trop faible pour le minimum Stripe une fois convertie', async () => {
+    const product = await createProduct({ price: 1000 }); // 1 DT ≈ 0,29 € < 0,50 €
+    const token = await guestCartWith(product, 1);
+    const res = await request(app)
+      .post('/api/checkout/payment-intent')
+      .set('X-Cart-Token', token)
+      .send(checkoutPayload)
+      .expect(400);
+    expect(res.body.error.message).toMatch(/trop faible/);
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('transforme un refus de Stripe en erreur 502 lisible', async () => {
+    createSpy.mockRejectedValueOnce(
+      Object.assign(new Error('Invalid currency: tnd'), { type: 'StripeInvalidRequestError' }),
+    );
+    const product = await createProduct();
+    const token = await guestCartWith(product, 1);
+
+    const res = await request(app)
+      .post('/api/checkout/payment-intent')
+      .set('X-Cart-Token', token)
+      .send(checkoutPayload)
+      .expect(502);
+    expect(res.body.error.message).toMatch(/Invalid currency/);
+    expect(await Order.countDocuments()).toBe(0);
   });
 
   it('refuse un panier vide ou absent', async () => {

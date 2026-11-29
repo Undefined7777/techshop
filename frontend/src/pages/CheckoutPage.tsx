@@ -123,7 +123,14 @@ export function CheckoutPage() {
                 },
               }}
             >
-              <PaymentForm orderId={intent.orderId} amount={intent.amount} currency={intent.currency} />
+              <PaymentForm
+                orderId={intent.orderId}
+                amount={intent.amount}
+                currency={intent.currency}
+                chargeAmount={intent.chargeAmount}
+                chargeCurrency={intent.chargeCurrency}
+                exchangeRate={intent.exchangeRate}
+              />
               <button type="button" className="btn btn--link" onClick={() => setIntent(null)}>
                 ← Modifier l’adresse
               </button>

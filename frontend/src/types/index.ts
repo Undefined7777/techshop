@@ -74,6 +74,10 @@ export interface PaymentIntentResponse {
   clientSecret: string;
   amount: number;
   currency: string;
+  /** Montant réellement débité par Stripe (ex. EUR quand les prix sont en TND) */
+  chargeAmount?: number;
+  chargeCurrency?: string;
+  exchangeRate?: number;
 }
 
 export type OrderStatus = 'pending' | 'paid' | 'failed' | 'canceled';
@@ -96,6 +100,9 @@ export interface Order {
   shippingAddress: ShippingAddress;
   createdAt: string;
   paidAt?: string;
+  chargeAmount?: number;
+  chargeCurrency?: string;
+  exchangeRate?: number;
 }
 
 export interface User {

@@ -25,4 +25,17 @@ const isValidUnitAmount = (amount, currency) =>
 const isValidChargeAmount = (amount, currency) =>
   isValidUnitAmount(amount, currency) && amount >= minAmountOf(currency);
 
-module.exports = { decimalsOf, stepOf, minAmountOf, isValidUnitAmount, isValidChargeAmount };
+/**
+ * Convertit un montant en unité mineure d'une devise vers une autre.
+ * `rate` = nombre d'unités (majeures) de `from` pour 1 unité de `to`.
+ *   convertMinor(1728000, 'tnd', 'eur', 3.4) → 50824 (1 728 DT ≈ 508,24 €)
+ * Le résultat est arrondi au pas autorisé de la devise cible.
+ */
+function convertMinor(amount, from, to, rate) {
+  if (from.toLowerCase() === to.toLowerCase()) return amount;
+  const major = amount / 10 ** decimalsOf(from) / rate;
+  const step = stepOf(to);
+  return Math.round((major * 10 ** decimalsOf(to)) / step) * step;
+}
+
+module.exports = { decimalsOf, stepOf, minAmountOf, isValidUnitAmount, isValidChargeAmount, convertMinor };

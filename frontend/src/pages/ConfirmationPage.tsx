@@ -128,6 +128,13 @@ export function ConfirmationPage() {
           <span>Total</span>
           <span>{formatPrice(order.totalAmount, order.currency)}</span>
         </div>
+        {order.chargeAmount !== undefined &&
+          order.chargeCurrency &&
+          order.chargeCurrency.toLowerCase() !== order.currency.toLowerCase() && (
+            <p className="muted" data-testid="charged-amount">
+              Montant débité sur la carte : {formatPrice(order.chargeAmount, order.chargeCurrency)}
+            </p>
+          )}
         <p className="muted">
           Livraison : {order.shippingAddress.fullName}, {order.shippingAddress.line1},{' '}
           {order.shippingAddress.postalCode} {order.shippingAddress.city} ({order.shippingAddress.country})

@@ -99,6 +99,14 @@ atteindre 2 DT au minimum (`utils/currency.js`). La conversion n'a lieu qu'à l'
 `4599000` donne « 4 599 DT »). La règle s'adapte à la devise configurée : avec `CURRENCY=eur`, tout bascule
 en centimes.
 
+**Affiché en DT, débité en EUR.** Stripe n'opère pas en Tunisie, et un compte Stripe refuse le TND
+(`Invalid currency: tnd`). Les prix restent donc affichés, stockés et commandés en dinars. Seul le paiement
+est converti au moment du checkout, vers `CHARGE_CURRENCY` (par défaut `eur`) au taux fixe
+`CHARGE_EXCHANGE_RATE` (par défaut 3,40 DT pour 1 €). Le bouton affiche les deux montants, par exemple
+« Payer 1 728 DT (≈ 508,24 €) ». La commande conserve `totalAmount` en TND, ainsi que `chargeAmount`,
+`chargeCurrency` et `exchangeRate`, ce qui garde la traçabilité. Si Stripe refuse une requête, l'API répond
+502 avec un message lisible au lieu d'une erreur 500 opaque.
+
 **Le serveur calcule le montant.** Le client n'envoie jamais de prix : à la création du PaymentIntent,
 l'API relit le panier et les prix en base et vérifie le stock. Un montant envoyé par le client est ignoré
 (c'est testé).
@@ -197,8 +205,8 @@ rattaché à aucune commande, et l'API l'acquitte simplement.
 
 ```bash
 npm test                     # backend puis frontend
-npm run test:backend         # 67 tests : Jest + Supertest + MongoDB en mémoire
-npm run test:frontend        # 41 tests : Jest + Testing Library (jsdom)
+npm run test:backend         # 70 tests : Jest + Supertest + MongoDB en mémoire
+npm run test:frontend        # 44 tests : Jest + Testing Library (jsdom)
 npm run test:coverage -w backend
 ```
 
