@@ -1,0 +1,31 @@
+{
+  "name": "techshop-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plateforme e-commerce fullstack (React + Node.js + MongoDB + Stripe) dédiée aux produits informatiques",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "build": "npm run build -w frontend",
+    "start": "npm start -w backend",
+    "seed": "npm run seed -w backend",
+    "test": "npm test -w backend && npm test -w frontend",
+    "test:backend": "npm test -w backend",
+    "test:frontend": "npm test -w frontend",
+    "typecheck": "npm run typecheck -w frontend",
+    "stripe:listen": "stripe listen --forward-to localhost:5000/api/webhooks/stripe",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

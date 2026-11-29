@@ -1,0 +1,29 @@
+# Blueprint Render : New → Blueprint → sélectionner ce dépôt.
+# Les secrets (sync: false) sont saisis dans le dashboard Render.
+services:
+  - type: web
+    name: techshop-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: false # déclenché par GitHub Actions après les tests
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 20
+      - key: CURRENCY
+        value: eur
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: CLIENT_URL
+        sync: false # ex. https://techshop.vercel.app
