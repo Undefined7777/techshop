@@ -74,36 +74,38 @@ jobs:
           tags: techshop-web:ci
 
   deploy:
-    name: Déploiement (Render + Vercel)
+    # Backend : Railway se déploie seul depuis GitHub, après ce pipeline (option « Wait for CI »).
+    # Frontend : Netlify via sa CLI si les secrets existent ; sinon, laissez le déploiement Git de Netlify.
+    name: Déploiement (Netlify ; Railway attend ce pipeline via « Wait for CI »)
     runs-on: ubuntu-latest
     needs: [docker]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: production
     env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Backend → Render (deploy hook)
+      - uses: actions/setup-node@v4
+        if: env.NETLIFY_AUTH_TOKEN != ''
+        with:
+          node-version: 20
+          cache: npm
+      - name: Frontend → Netlify
+        if: env.NETLIFY_AUTH_TOKEN != ''
+        working-directory: frontend
+        run: |
+          npm ci --prefix ..
+          # --build : construit avec netlify.toml et les variables VITE_* définies sur le site Netlify
+          npx --yes netlify-cli@latest deploy --build --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+
+      - name: Backend → Render (deploy hook, si Render est utilisé à la place de Railway)
         if: env.RENDER_DEPLOY_HOOK_URL != ''
         run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
 
-      - uses: actions/setup-node@v4
-        if: env.VERCEL_TOKEN != ''
-        with:
-          node-version: 20
-      - name: Frontend → Vercel
-        if: env.VERCEL_TOKEN != ''
-        run: |
-          npm i -g vercel@latest
-          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-          vercel build --prod --token="$VERCEL_TOKEN"
-          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
-
       - name: Résumé
         run: |
-          [ -n "$RENDER_DEPLOY_HOOK_URL" ] && echo "✅ Render déclenché" || echo "⏭️  RENDER_DEPLOY_HOOK_URL absent"
-          [ -n "$VERCEL_TOKEN" ] && echo "✅ Vercel déployé" || echo "⏭️  VERCEL_TOKEN absent"
+          [ -n "$NETLIFY_AUTH_TOKEN" ] && echo "✅ Netlify déployé" || echo "⏭️  NETLIFY_AUTH_TOKEN absent (déploiement Git de Netlify)"
+          echo "ℹ️  Railway déploie le backend dès que ce pipeline est au vert (Wait for CI)"

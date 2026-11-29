@@ -1,8 +1,18 @@
-# Alternative à Vercel. Base directory : frontend
+# Netlify — à utiliser avec « Base directory = frontend » dans les réglages du site.
 [build]
   command = "npm run build"
   publish = "dist"
 
+[build.environment]
+  NODE_VERSION = "20"
+
+# Fichiers générés par Vite : noms versionnés, cache long.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Fallback SPA : React Router gère les routes côté client.
 [[redirects]]
   from = "/*"
   to = "/index.html"

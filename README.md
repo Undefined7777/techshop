@@ -9,7 +9,7 @@ Boutique en ligne de matériel informatique : catalogue filtrable, panier persis
 | Backend     | Node.js 20, Express 4, Mongoose 8, Stripe SDK, Zod, JWT, Helmet               |
 | Données     | MongoDB Atlas (MongoDB 7 en local / Docker)                                   |
 | Tests       | Jest, Supertest, mongodb-memory-server, Testing Library                       |
-| DevOps      | Docker, docker-compose, GitHub Actions, Render (API), Vercel/Netlify (web)    |
+| DevOps      | Docker, docker-compose, GitHub Actions, Railway (API), Netlify (web)          |
 
 ---
 
@@ -107,7 +107,7 @@ l'API relit le panier et les prix en base et vérifie le stock. Un montant envoy
 aléatoire (`X-Cart-Token`, stocké dans le `localStorage`), pas par son `_id` MongoDB, qui est partiellement
 prévisible. Un index TTL supprime les paniers inactifs après `CART_TTL_DAYS` jours. À la connexion, le panier
 invité est fusionné dans celui du compte. Avantages par rapport à une session : pas de cookie cross-domain
-entre Vercel et Render, et le panier survit au redémarrage du serveur.
+entre Netlify et Railway, et le panier survit au redémarrage du serveur.
 
 **Le serveur est la seule source de vérité du panier.** Chaque mutation renvoie le panier complet (lignes,
 totaux) que le `CartContext` remplace tel quel. Aucun total n'est recalculé côté client, il ne peut donc
@@ -173,7 +173,7 @@ nécessaire.
 |                 | `JWT_SECRET`                 | Longue chaîne aléatoire                                 |
 |                 | `CLIENT_URL`                 | Origines autorisées par CORS, séparées par des virgules  |
 |                 | `PORT`, `CURRENCY`, `JWT_EXPIRES_IN`, `CART_TTL_DAYS` | Valeurs par défaut : `5000`, `tnd`, `7d`, `7` |
-| `frontend/.env` | `VITE_API_URL`               | `/api` en local, URL Render complète en production      |
+| `frontend/.env` | `VITE_API_URL`               | `/api` en local, URL complète de l'API en production     |
 |                 | `VITE_CURRENCY`              | Devise d'affichage, `tnd` par défaut (identique à `CURRENCY`) |
 |                 | `VITE_STRIPE_PUBLISHABLE_KEY`| `pk_test_…` (jamais la clé secrète)                      |
 
@@ -259,11 +259,15 @@ sur les assets.
 1. **backend** : `npm ci`, tests avec couverture (binaire MongoDB mis en cache), rapport archivé.
 2. **frontend** : vérification des types, tests avec couverture, build de production.
 3. **docker** : construction des deux images, si les deux jobs précédents réussissent.
-4. **deploy** : uniquement sur `main`, après les trois jobs précédents. Déclenche le deploy hook Render,
-   puis `vercel deploy --prebuilt --prod`. Une étape est ignorée si son secret est absent.
+4. **deploy** : uniquement sur `main`, après les trois jobs précédents. Déploie le frontend avec
+   `netlify deploy --build --prod` et, si vous utilisez Render, déclenche son deploy hook. Une étape
+   est ignorée si son secret est absent.
 
-Secrets à créer dans *Settings → Secrets and variables → Actions* :
-`RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+Le backend sur **Railway** se déploie depuis GitHub, avec l'option *Wait for CI* : Railway attend que ce
+pipeline soit au vert. Aucun secret n'est donc nécessaire pour lui.
+
+Secrets facultatifs dans *Settings → Secrets and variables → Actions* :
+`NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID` et `RENDER_DEPLOY_HOOK_URL` (Render uniquement).
 
 ---
 
@@ -271,32 +275,50 @@ Secrets à créer dans *Settings → Secrets and variables → Actions* :
 
 ### MongoDB Atlas
 1. Créez un cluster M0, puis un utilisateur de base de données.
-2. Dans *Network Access*, autorisez `0.0.0.0/0` : Render n'a pas d'IP fixe sur l'offre gratuite.
+2. Dans *Network Access*, autorisez `0.0.0.0/0` : l'hébergeur de l'API n'a pas d'adresse IP fixe.
 3. Copiez la chaîne `mongodb+srv://…/techshop`.
 
-### Backend sur Render
-1. *New → Blueprint*, sélectionnez le dépôt : `render.yaml` est détecté (racine `backend`).
-2. Renseignez `MONGODB_URI`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` et `CLIENT_URL`
-   (l'URL Vercel). `JWT_SECRET` est généré automatiquement.
-3. Copiez *Settings → Deploy Hook* dans le secret GitHub `RENDER_DEPLOY_HOOK_URL`.
-4. Alimentez la base une fois : `MONGODB_URI=<atlas> npm run seed`, depuis votre poste ou le shell Render.
+### Backend sur Railway (choix retenu)
+1. *New Project → Deploy from GitHub repo*, puis choisissez le dépôt.
+2. Dans le service, ouvrez *Settings* :
+   - **Root Directory** : `/backend`
+   - **Config file path** : `/backend/railway.json`. Ce fichier fixe la commande `npm start`, le health check
+     `/api/health` et le redémarrage automatique en cas d'erreur.
+   - **Wait for CI** : activé. Railway ne déploie alors un push qu'une fois GitHub Actions au vert.
+   - *Networking → Generate Domain* donne l'URL publique, par exemple `https://techshop-production.up.railway.app`.
+3. Dans *Variables*, renseignez `NODE_ENV=production`, `CURRENCY=tnd`, `MONGODB_URI`, `STRIPE_SECRET_KEY`,
+   `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET` (longue chaîne aléatoire) et `CLIENT_URL` (l'URL Netlify).
+   Railway fournit `PORT` lui-même : ne le définissez pas.
+4. Alimentez la base une fois : `MONGODB_URI=<atlas> npm run seed`, depuis votre poste.
 
-Railway fonctionne de la même façon : racine `backend`, commande de démarrage `npm start`, mêmes variables.
+Railway n'a pas d'offre gratuite permanente : un essai de 30 jours avec 5 $ de crédit, puis le plan
+Hobby à 5 $/mois pour un service toujours actif.
 
-### Frontend sur Vercel
-1. *Add New → Project*, choisissez le dépôt, réglez **Root Directory = `frontend`** (framework Vite détecté).
-2. Variables : `VITE_API_URL=https://<service>.onrender.com/api`, `VITE_STRIPE_PUBLISHABLE_KEY=pk_test_…`.
-3. `vercel.json` réécrit toutes les routes vers `index.html` (routage côté client).
-4. Pour le déploiement par la CI : récupérez `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID` (`vercel link` crée
-   `.vercel/project.json`), puis un `VERCEL_TOKEN`.
+**Alternative gratuite, Render :** *New → Blueprint* détecte `render.yaml` (racine `backend`, health check,
+`JWT_SECRET` généré automatiquement). Renseignez les mêmes variables, et ajoutez l'URL de *Settings → Deploy
+Hook* dans le secret GitHub `RENDER_DEPLOY_HOOK_URL`. Le service s'endort après 15 minutes d'inactivité.
 
-Pour Netlify : base directory `frontend`. `netlify.toml` fournit déjà le build et la redirection SPA.
+### Frontend sur Netlify (choix retenu)
+1. *Add new site → Import an existing project → GitHub*, puis choisissez le dépôt.
+2. Réglages de build :
+   - **Base directory** : `frontend`
+   - **Build command** et **Publish directory** sont lus depuis `frontend/netlify.toml` (`npm run build`,
+     `dist`). Ce fichier fixe aussi Node 20, le cache long des assets et le fallback SPA vers `index.html`.
+3. Variables (*Site configuration → Environment variables*) : `VITE_API_URL=https://<api>/api`,
+   `VITE_STRIPE_PUBLISHABLE_KEY=pk_test_…` et `VITE_CURRENCY=tnd`. Ces valeurs sont figées au build : après
+   une modification, relancez un déploiement.
+4. Netlify redéploie automatiquement à chaque push. Pour que ce soit la CI qui déploie, ajoutez les secrets
+   GitHub `NETLIFY_AUTH_TOKEN` (*User settings → Applications → Personal access tokens*) et `NETLIFY_SITE_ID`
+   (*Site configuration → Site details*), puis désactivez *Builds* dans Netlify pour éviter un double déploiement.
+
+**Alternative, Vercel :** Root Directory `frontend`, mêmes variables. `frontend/vercel.json` fournit la
+réécriture SPA.
 
 ### Webhook Stripe en production
 *Dashboard Stripe (mode test) → Developers → Webhooks → Add endpoint*
-- URL : `https://<service>.onrender.com/api/webhooks/stripe`
+- URL : `https://<api>/api/webhooks/stripe`
 - Événements : `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`
-- Copiez le *Signing secret* dans `STRIPE_WEBHOOK_SECRET` sur Render.
+- Copiez le *Signing secret* dans la variable `STRIPE_WEBHOOK_SECRET` du backend (Railway ou Render).
 
 ### Vérification de bout en bout
 1. `GET https://<api>/api/health` répond `{"status":"ok","db":"connected","stripe":true}`.
