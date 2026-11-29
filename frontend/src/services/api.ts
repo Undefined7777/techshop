@@ -7,7 +7,8 @@ export const CART_TOKEN_HEADER = 'X-Cart-Token';
 
 export const api = axios.create({
   baseURL: env.apiUrl,
-  timeout: 15000,
+  // Render (offre gratuite) met ~50 s à sortir de veille : on laisse le temps au réveil.
+  timeout: 60000,
   headers: { 'Content-Type': 'application/json' },
 });
 
